@@ -1,0 +1,29 @@
+# Digger Remastered Xbox 360 port - GPL-2.0-or-later, see COPYING and README.md
+# Desktop smoke test of the platform layer (no libxenon needed)
+CORE = main digger drawing monster bags sound newsnd newsnd2 record scores input sprite ini title cgagrafx vgagrafx alpha
+PLAT = xenon_hw xenon_input xenon_vid xenon_snd xenon_main xenon_title xenon_menu xenon_png xenon_assets xenon_plat_host
+CFLAGS = -O1 -w -std=gnu89 -DXENON -DXENON_HOST -include xenon_compat.h
+all:
+	for f in $(CORE); do \
+	  if [ $$f = main ]; then X=-Dmain=digger_main; else X=; fi; \
+	  gcc $(CFLAGS) $$X -c $$f.c -o /tmp/o_$$f.o || exit 1; done
+	for f in $(PLAT); do gcc $(CFLAGS) -c $$f.c -o /tmp/o_$$f.o || exit 1; done
+	gcc -Wl,--wrap=initlives -Wl,--wrap=xs_scale -o /tmp/digger_host $(addprefix /tmp/o_,$(addsuffix .o,$(CORE) $(PLAT)))
+
+# Unit tests (desktop): make -f Makefile.host test
+T = gcc -DXENON -std=gnu89 -w -include xenon_compat.h -I.
+GFX = xenon_vid.c xenon_assets.c xenon_png.c vgagrafx.c cgagrafx.c alpha.c xenon_title.c ini.c
+test:
+	$(T) tests/test_ctrl.c xenon_input.c -o /tmp/t_ctrl && /tmp/t_ctrl
+	$(T) tests/test_menu.c xenon_menu.c -o /tmp/t_menu && /tmp/t_menu
+	$(T) tests/test_vol.c xenon_snd.c -o /tmp/t_vol && /tmp/t_vol
+	gcc -std=gnu89 -w tests/test_palfx.c -o /tmp/t_palfx && /tmp/t_palfx
+	python3 tests/gen_png_cases.py /tmp/pngcases
+	gcc -std=gnu89 -w -g -fsanitize=address,undefined tests/test_png.c xenon_png.c -o /tmp/t_png && /tmp/t_png /tmp/pngcases
+	$(T) tests/test_resize.c xenon_assets.c xenon_png.c ini.c vgagrafx.c alpha.c xenon_title.c -o /tmp/t_resize && /tmp/t_resize
+	$(T) -g tests/test_render.c $(GFX) -o /tmp/t_render && rm -rf /tmp/rt && mkdir -p /tmp/rt && /tmp/t_render assets /tmp/rt
+
+# Regenerate the sprite table and the default PNG art from the built-in graphics
+assets:
+	python3 tools/gen_assetnames.py
+	python3 tools/export_assets.py
